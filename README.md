@@ -86,6 +86,8 @@ Tài khoản quản trị chọn trực tiếp ở trang **Chấm điểm**: c�
 
 Ở trang **Xuất dữ liệu**, thẻ *Phân công & hồ sơ loại* có **Tải JSON** (sao lưu) và, với quản trị, **Nhập từ file** để nạp cả bảng một lần (giám khảo ghi bằng tên đăng nhập, ví dụ `{"products": {"8": {"excl": "Doanh nghiệp / viện nghiên cứu lớn"}, "14": {"judge": "ten@donvi.vn", "verify": true}}}`).
 
+**Lịch phỏng vấn:** khi file JSON có thêm `"interview": [{"stt": 7, "time": "07:35 – 07:55", "note": "..."}, ...]`, trang hiện tab **Phỏng vấn** liệt kê các sản phẩm đúng thứ tự đó; mở sản phẩm từ tab này thì nút ‹ ›, phím ← → và "Xác nhận & sang ca tiếp" đi theo lịch.
+
 Phân công lưu ở `/app/data/config.json` trong volume `miv-data`, **không** nằm trong repo.
 
 ## Sao lưu / khôi phục

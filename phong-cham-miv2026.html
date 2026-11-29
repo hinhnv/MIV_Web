@@ -513,6 +513,7 @@ table.bt3{border-collapse:collapse;font-size:13px;width:100%;margin:4px 0}
       <a href="#tong-quan" data-r="tong-quan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Tổng quan</a>
       <a href="#bang-diem" data-r="bang-diem"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Chấm điểm<span class="badge" id="todo-badge" hidden></span></a>
       <a href="#cua-toi" data-r="cua-toi" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="m16 11 2 2 4-4"/></svg>Hồ sơ của tôi<span class="badge" id="mine-badge" hidden></span></a>
+      <a href="#phong-van" data-r="phong-van" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h3M8 17h6"/></svg>Phỏng vấn</a>
       <a href="#xep-hang" data-r="xep-hang"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Xếp hạng</a>
       <a href="#gop-y" data-r="gop-y"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Góp ý</a>
       <a href="#tieu-chi" data-r="tieu-chi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tiêu chí</a>
@@ -657,7 +658,10 @@ function basisVal(p, b) { const r = CALC.per.get(p.stt); return b === "mine" ? r
 const BASIS = { ai: "Điểm AI", mine: "Điểm của tôi", avg: "TB hội đồng" };
 
 /* ---------- phân công & hồ sơ loại (lưu trên máy chủ; quản trị sửa ngay trong bảng Chấm điểm) ---------- */
-const CFG0 = { version: 0, groups: [], products: {}, users: [] };
+const CFG0 = { version: 0, groups: [], products: {}, users: [], interview: [] };
+const pvList = () => (CF().interview || []).map(x => byStt.get(x.stt)).filter(Boolean); // lịch phỏng vấn theo thứ tự
+const navList = () => (S.lastList === "phong-van" && pvList().length ? pvList() : P);
+function pvNext(stt) { const L = pvList(), i = L.findIndex(p => p.stt === stt); return i >= 0 && i < L.length - 1 ? L[i + 1] : null; }
 const CF = () => S.cfg || CFG0;
 const pcf = stt => CF().products[stt] || {};
 const isExcl = stt => !!pcf(stt).excl;
@@ -691,7 +695,7 @@ async function cfgFlush() {
   if (S.cfgSaving || !S.cfgDirtyQ || !S.miv || !S.cfg) return;
   S.cfgSaving = true; S.cfgDirtyQ = false;
   try {
-    const r = await S.miv.saveConfig({ base: S.cfg.version, groups: S.cfg.groups || [], products: S.cfg.products });
+    const r = await S.miv.saveConfig({ base: S.cfg.version, groups: S.cfg.groups || [], products: S.cfg.products, interview: S.cfg.interview || [] });
     S.cfg = Object.assign({}, S.cfg, { version: r.version, updatedAt: new Date().toISOString(), updatedBy: S.meName }); setSync("ok", "Đã lưu");
   } catch (e) {
     const c = e && e.code; S.cfgDirtyQ = false;
@@ -714,7 +718,9 @@ function normCfg(j) { // file JSON phân công: chỉ giữ các trường đã 
     if (v.multi === true) o.multi = true; if (v.verify === true) o.verify = true;
     if (typeof v.note === "string" && v.note.trim()) o.note = v.note.trim();
     if (Object.keys(o).length) products[k] = o; }
-  return { groups: [], products };
+  const interview = [];
+  if (Array.isArray(j.interview)) for (const it of j.interview) { const n = Number(it && it.stt); if (Number.isInteger(n) && byStt.has(n) && !interview.some(x => x.stt === n)) interview.push({ stt: n, time: String(it.time || ""), note: String(it.note || "") }); }
+  return { groups: [], products, interview };
 }
 function cfgImport() {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,application/json";
@@ -723,7 +729,7 @@ function cfgImport() {
     if (!c) { toast("File không đúng định dạng phân công."); return; }
     const vs = Object.values(c.products), nj = vs.filter(o => o.judge).length, nx = vs.filter(o => o.excl).length;
     if (!confirm(`Nạp phân công từ file "${f.name}": ${nj} hồ sơ có người phụ trách, ${nx} hồ sơ bị loại.\nThay thế toàn bộ phân công hiện tại?`)) return;
-    S.cfg = Object.assign({}, S.cfg, { groups: [], products: c.products }); cfgQueue(); render(); toast("Đã nạp phân công từ file."); };
+    S.cfg = Object.assign({}, S.cfg, { groups: [], products: c.products }, c.interview.length ? { interview: c.interview } : {}); cfgQueue(); render(); toast("Đã nạp phân công từ file."); };
   inp.click();
 }
 
@@ -985,7 +991,9 @@ function critRow(p, c, i) {
 function vProduct(stt) {
   const p = byStt.get(stt); if (!p) return `<div class="wrap"><div class="empty">Không tìm thấy sản phẩm.</div></div>`;
   const r = CALC.per.get(stt); const idx = P.indexOf(p);
-  const prev = P[(idx - 1 + N) % N], next = P[(idx + 1) % N], nx = nextTodo(stt);
+  const NL = navList(), ix = NL.findIndex(q => q.stt === stt), inPv = S.lastList === "phong-van" && NL !== P && ix >= 0;
+  const prev = ix >= 0 ? NL[(ix - 1 + NL.length) % NL.length] : P[(idx - 1 + N) % N], next = ix >= 0 ? NL[(ix + 1) % NL.length] : P[(idx + 1) % N];
+  const nx = inPv ? pvNext(stt) : nextTodo(stt);
   const done = isDone(stt); const dis = S.canWrite ? "" : "disabled";
   const g1 = sum([0, 1, 2, 3].map(i => eff(S.mine, p, i))), g2 = sum([4, 5, 6, 7, 8].map(i => eff(S.mine, p, i)));
   const a1 = sum(p.ai.s.slice(0, 4)), a2 = sum(p.ai.s.slice(4));
@@ -1031,7 +1039,7 @@ function vProduct(stt) {
   const jumpOpts = P.map(q => { const s2 = status(q.stt); return `<option value="${q.stt}" ${q.stt === stt ? "selected" : ""}>${isExcl(q.stt) ? "✕ " : s2 === "done" ? "✓ " : s2 === "doing" ? "✎ " : ""}${esc(q.stt + ". " + q.name.slice(0, 48))}</option>`; }).join("");
   const saveTxt = S.savedAt ? "Đã lưu lúc " + fmtHM(S.savedAt) : "Tự lưu khi sửa";
   return `<div class="wrap">
-    <div class="crumb"><a href="#${S.lastList || "bang-diem"}">${S.lastList === "cua-toi" ? "Hồ sơ của tôi" : "Chấm điểm"}</a> › <span>${esc(p.stt + ". " + p.name.slice(0, 70))}</span></div>
+    <div class="crumb"><a href="#${S.lastList || "bang-diem"}">${S.lastList === "cua-toi" ? "Hồ sơ của tôi" : S.lastList === "phong-van" ? "Phỏng vấn" : "Chấm điểm"}</a> › <span>${esc(p.stt + ". " + p.name.slice(0, 70))}</span></div>
     ${banner()}
     ${(() => { const c = pcf(stt); let h = "";
       if (c.excl) h += `<div class="banner b-excl"><b>Hồ sơ đã được Tiểu ban loại:</b> ${esc(c.excl)}. Không cần chấm hồ sơ này.</div>`;
@@ -1046,7 +1054,7 @@ function vProduct(stt) {
         <div class="meta"><span>${hl(p.company)}</span><a href="${esc(p.statUrl)}" target="_blank" rel="noopener noreferrer">Trang thống kê gốc ↗</a></div></div>
       <div class="pnav">
         <div class="row-flex" style="gap:6px"><a class="btn sm" href="#sp-${prev.stt}" title="${esc(prev.name)} (phím ←)" aria-label="Sản phẩm trước">‹</a><select class="inp sm" id="jump-sel" aria-label="Chuyển nhanh tới sản phẩm">${jumpOpts}</select><a class="btn sm" href="#sp-${next.stt}" title="${esc(next.name)} (phím →)" aria-label="Sản phẩm sau">›</a></div>
-        ${nx && nx.stt !== stt ? `<a class="btn sm soft" href="#sp-${nx.stt}" title="Phím N">Sản phẩm chưa chấm tiếp →</a>` : ""}
+        ${nx && nx.stt !== stt ? `<a class="btn sm soft" href="#sp-${nx.stt}" title="Phím N">${inPv ? "Ca phỏng vấn tiếp →" : "Sản phẩm chưa chấm tiếp →"}</a>` : ""}
       </div>
     </section>
     <div class="work">
@@ -1058,7 +1066,7 @@ function vProduct(stt) {
       <aside class="pane">
         <section class="card sumcard" aria-label="Tổng điểm của tôi">
           <div class="sum-top"><div><div class="lbl">Tổng điểm của tôi</div><div class="big num">${r.mine}<small>/100</small></div></div><div class="sum-r">${gpill(r.mine)}<div class="sum-cmp"><span class="tot ai sm" title="Tổng điểm AI">AI ${r.ai}</span><span class="tot hd sm" title="Trung bình hội đồng${r.n ? " (" + r.n + " giám khảo)" : ""}">Hội đồng ${fmt1(r.avg)}</span></div><span class="small mut">${delta ? `${delta > 0 ? "Cao hơn" : "Thấp hơn"} AI <b style="color:var(${delta > 0 ? "--good" : "--bad"})">${Math.abs(delta)}</b>` : "Bằng điểm AI"}${changed ? ` · đã sửa ${changed}/9 TC` : ""}</span></div></div>
-          ${done ? (nx ? `<a class="btn pri block lg" href="#sp-${nx.stt}">Sang sản phẩm chưa chấm tiếp →</a>` : `<span class="pill st-done lg" style="justify-content:center">✓ Bạn đã chấm xong ${CALC.queue.length}/${CALC.queue.length} hồ sơ</span>`) : `<button class="btn ok block lg" data-act="confirmnext" data-stt="${stt}" ${dis}>✓ Xác nhận điểm &amp; sang sản phẩm tiếp</button>`}
+          ${done ? (nx ? `<a class="btn pri block lg" href="#sp-${nx.stt}">${inPv ? "Sang ca phỏng vấn tiếp →" : "Sang sản phẩm chưa chấm tiếp →"}</a>` : `<span class="pill st-done lg" style="justify-content:center">✓ Bạn đã chấm xong ${CALC.queue.length}/${CALC.queue.length} hồ sơ</span>`) : `<button class="btn ok block lg" data-act="confirmnext" data-stt="${stt}" ${dis}>✓ Xác nhận điểm &amp; sang sản phẩm tiếp</button>`}
           <div class="sum-foot"><span class="status">${spill(stt)}<span class="mut">${esc(saveTxt)}</span></span><span class="row-flex" style="gap:2px">${done ? `<button class="btn ghost sm" data-act="unconfirm" data-stt="${stt}" ${dis}>Bỏ xác nhận</button>` : `<button class="btn ghost sm" data-act="confirm" data-stt="${stt}" ${dis}>Chỉ xác nhận</button>`}<button class="btn ghost sm" data-act="allai" data-stt="${stt}" ${dis || (changed ? "" : "disabled")}>Đặt lại theo AI</button></span></div>
         </section>
         <section class="card panebox">
@@ -1122,8 +1130,26 @@ function vExport() {
     ${S.cfg ? card("Phân công & hồ sơ loại (.json)", "Người phụ trách, hồ sơ bị loại, đánh dấu ★ / cần xác minh của 55 hồ sơ." + (S.isAdmin ? " Nạp file để thay toàn bộ phân công một lần." : ""), `<button class="btn" data-act="cfg-export" ${ok ? "" : "disabled"}>Tải JSON</button>${S.isAdmin ? `<button class="btn pri" data-act="cfg-import">Nhập từ file</button>` : ""}`, "warn", IC.team) : ""}</div></div>`;
 }
 
+/* ---------- Phỏng vấn (lịch, thứ tự lưu trên máy chủ) ---------- */
+function vInterview() {
+  const L = (CF().interview || []).filter(it => byStt.has(it.stt));
+  if (!L.length) return `<div class="wrap"><div class="pagehead"><div><h1>Phỏng vấn</h1></div></div><div class="empty">Chưa có lịch phỏng vấn.</div></div>`;
+  const per = CALC.per;
+  const rows = L.map((it, k) => { const p = byStt.get(it.stt), r = per.get(p.stt), j = judgeOf(p.stt), ch = cfgChips(p.stt, false, true);
+    return `<tr data-act="open" data-stt="${p.stt}"><td class="c"><span class="rk">${k + 1}</span></td><td class="c num" style="white-space:nowrap"><b>${esc(it.time || "")}</b></td><td><span class="no-b">${p.stt}</span></td>
+      <td style="min-width:280px"><div class="nm">${hl(p.name)}</div><div class="co">${hl(p.company)}</div>${ch ? `<div class="chips-in">${ch}</div>` : ""}${it.note ? `<div class="small mut" style="margin-top:4px">${hl(it.note)}</div>` : ""}</td>
+      <td class="small" style="white-space:nowrap">${j ? esc(uName(j)) : '<span class="mut">—</span>'}</td>
+      <td class="c num">${r.n ? `<span class="tot hd">${fmt1(r.avg)}</span><div class="small mut">${r.n} GK</div>` : '<span class="mut">—</span>'}</td>
+      <td class="c num"><span class="tot ai">${r.ai}</span></td><td class="c">${spill(p.stt)}</td><td class="c num"><span class="tot gk">${r.mine}</span></td>
+      <td><a class="btn sm soft" href="#sp-${p.stt}">Chấm →</a></td></tr>`; }).join("");
+  const first = byStt.get(L[0].stt);
+  return `<div class="wrap"><div class="pagehead"><div><h1>Phỏng vấn</h1><p>${L.length} sản phẩm vào vòng phỏng vấn, xếp theo thứ tự lịch. Mở một sản phẩm để chấm; nút ‹ ›, phím ← → và nút "Xác nhận &amp; sang sản phẩm tiếp" đi theo đúng thứ tự này.</p></div><a class="btn pri" href="#sp-${first.stt}">Bắt đầu từ ca 1 →</a></div>
+    ${banner()}
+    <div class="tbl-wrap card"><table class="t"><thead><tr><th class="c">Ca</th><th class="c">Thời gian</th><th>STT</th><th>Sản phẩm / Doanh nghiệp</th><th>GK vòng chấm hồ sơ</th><th class="c">Hội đồng</th><th class="c">AI</th><th class="c">Trạng thái</th><th class="c">Của tôi</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
 /* ---------- render ---------- */
-const ROUTES = ["tong-quan", "bang-diem", "cua-toi", "xep-hang", "gop-y", "tieu-chi", "xuat-du-lieu"];
+const ROUTES = ["tong-quan", "bang-diem", "cua-toi", "phong-van", "xep-hang", "gop-y", "tieu-chi", "xuat-du-lieu"];
 function parseRoute() { const h = (location.hash || "").replace(/^#/, ""); if (h === "nguong") return "tieu-chi"; if (h === "phan-cong") return "bang-diem"; if (/^sp-\d+$/.test(h) && byStt.has(+h.slice(3))) return h; return ROUTES.includes(h) ? h : "tong-quan"; }
 function render() {
   if (S.dragging) { S.pendingRender = true; return; }
@@ -1131,8 +1157,8 @@ function render() {
   const ae = document.activeElement; const fid = ae && ae.id && main.contains(ae) ? ae.id : null; let ss = null, se = null;
   if (fid) { try { ss = ae.selectionStart; se = ae.selectionEnd; } catch (e) { } }
   const r = S.route;
-  if (r === "bang-diem" || r === "cua-toi") S.lastList = r;
-  main.innerHTML = r.startsWith("sp-") ? vProduct(+r.slice(3)) : r === "bang-diem" ? vTable() : r === "cua-toi" ? vTable(true) : r === "xep-hang" ? vRank() : r === "gop-y" ? vComments() : r === "tieu-chi" ? vCriteria() : r === "xuat-du-lieu" ? vExport() : vDashboard();
+  if (r === "bang-diem" || r === "cua-toi" || r === "phong-van") S.lastList = r;
+  main.innerHTML = r.startsWith("sp-") ? vProduct(+r.slice(3)) : r === "bang-diem" ? vTable() : r === "cua-toi" ? vTable(true) : r === "phong-van" ? vInterview() : r === "xep-hang" ? vRank() : r === "gop-y" ? vComments() : r === "tieu-chi" ? vCriteria() : r === "xuat-du-lieu" ? vExport() : vDashboard();
   main.classList.toggle("has-mbar", r.startsWith("sp-"));
   document.querySelectorAll("#side a").forEach(a => { const on = a.dataset.r === (r.startsWith("sp-") ? (S.lastList || "bang-diem") : r); a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   if (fid) { const el = document.getElementById(fid); if (el) { el.focus({ preventScroll: true }); try { if (ss != null) el.setSelectionRange(ss, se); } catch (e) { } } }
@@ -1143,6 +1169,7 @@ function render() {
   const bd = $("#todo-badge"); bd.hidden = !S.canWrite || !todo || hasMine; bd.textContent = todo;
   const mb = $("#mine-badge"); mb.hidden = !S.canWrite || !todo || !hasMine; mb.textContent = todo;
   const ml = document.querySelector('#side a[data-r="cua-toi"]'); if (ml) ml.style.display = hasMine ? "" : "none";
+  const pvl = document.querySelector('#side a[data-r="phong-van"]'); if (pvl) pvl.style.display = pvList().length ? "" : "none";
   $("#side-prog").innerHTML = S.mode === "local" ? "" : `<span>Bạn đã chấm <b>${CALC.done}/${CALC.queue.length}</b></span><span class="bar sm good"><i style="width:${CALC.queue.length ? CALC.done / CALC.queue.length * 100 : 0}%"></i></span>`;
   renderMe();
 }
@@ -1196,6 +1223,7 @@ function liveRange(el) { // cập nhật số hiển thị khi kéo, chưa ghi
   if (bd && be) be.innerHTML = `<span>Mức tham chiếu:</span><b>${bd[0] === bd[1] ? bd[0] : bd[0] + "–" + bd[1]}</b><span>${esc(bd[2])}</span>`;
 }
 function goNextTodo(stt) {
+  if (S.lastList === "phong-van" && pvList().some(p => p.stt === stt)) { const n = pvNext(stt); if (n) location.hash = "sp-" + n.stt; else { toast("Đã tới sản phẩm cuối trong lịch phỏng vấn."); location.hash = "phong-van"; } return; }
   const nx = nextTodo(stt);
   if (nx) location.hash = "sp-" + nx.stt; else { toast("Bạn đã chấm xong cả " + CALC.queue.length + " hồ sơ" + (CALC.mineL.length ? " phụ trách" : "") + "!"); location.hash = "bang-diem"; }
 }
@@ -1216,7 +1244,7 @@ document.addEventListener("click", e => {
   if (a === "toggleCm") { S.openCm[t.dataset.k] = !S.openCm[t.dataset.k]; render(); if (S.openCm[t.dataset.k]) { const ta = document.getElementById("cm-" + t.dataset.k); if (ta) ta.focus(); } return; }
   if (a === "exp") { doExport(t.dataset.v); return; }
   if (a === "hidex") { S.hideExcl = t.checked; render(); return; }
-  if (a === "cfg-export" && S.cfg) { save("MIV2026_phan_cong_" + new Date().toISOString().slice(0, 10) + ".json", JSON.stringify({ products: S.cfg.products }, null, 1)); return; }
+  if (a === "cfg-export" && S.cfg) { save("MIV2026_phan_cong_" + new Date().toISOString().slice(0, 10) + ".json", JSON.stringify({ products: S.cfg.products, interview: S.cfg.interview || [] }, null, 1)); return; }
   if (a === "cfg-import" && S.cfg && S.isAdmin) { cfgImport(); return; }
   if (!S.canWrite || !S.mine) return;
   const stt = +t.dataset.stt, tt = +t.dataset.tt; const p = byStt.get(stt);
@@ -1269,9 +1297,9 @@ document.addEventListener("keydown", e => {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") { e.preventDefault(); $("#q").focus(); return; }
   if (S.route.startsWith("sp-")) {
-    const stt = +S.route.slice(3); const i = P.findIndex(p => p.stt === stt);
-    if (e.key === "ArrowLeft") { location.hash = "sp-" + P[(i - 1 + N) % N].stt; }
-    else if (e.key === "ArrowRight") { location.hash = "sp-" + P[(i + 1) % N].stt; }
+    const stt = +S.route.slice(3); const NL = navList(); let i = NL.findIndex(p => p.stt === stt); const L = i >= 0 ? NL : P; if (i < 0) i = P.findIndex(p => p.stt === stt);
+    if (e.key === "ArrowLeft") { location.hash = "sp-" + L[(i - 1 + L.length) % L.length].stt; }
+    else if (e.key === "ArrowRight") { location.hash = "sp-" + L[(i + 1) % L.length].stt; }
     else if (e.key === "n" || e.key === "N") { const nx = nextTodo(stt); if (nx) location.hash = "sp-" + nx.stt; }
   }
 });
@@ -1336,7 +1364,7 @@ async function boot() {
   if (!db) { S.mode = "local"; setSync("", "Chỉ xem"); render(); return; }
   S.db = db; S.mode = "live";
   if (S.miv) S.miv.watchConfig(c => {
-    S.cfgServer = { version: c.version || 0, groups: Array.isArray(c.groups) ? c.groups : [], products: c.products || {}, users: c.users || [], updatedAt: c.updatedAt, updatedBy: c.updatedBy };
+    S.cfgServer = { version: c.version || 0, groups: Array.isArray(c.groups) ? c.groups : [], products: c.products || {}, interview: Array.isArray(c.interview) ? c.interview : [], users: c.users || [], updatedAt: c.updatedAt, updatedBy: c.updatedBy };
     if (!S.cfgSaving && !S.cfgDirtyQ) { S.cfg = S.cfgServer; render(); } // đang lưu thay đổi của mình thì chưa ghi đè
   });
   let can = null; try { can = user ? await user.can("data.write") : null; } catch (e) { }

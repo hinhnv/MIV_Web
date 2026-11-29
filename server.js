@@ -136,7 +136,13 @@ function cleanConfig(b) {
     const note = str(v.note, 1000); if (note) o.note = note;
     if (Object.keys(o).length) products[k] = o;
   }
-  return { groups, products };
+  const interview = []; // lich phong van: thu tu san pham, gio, ghi chu noi bo
+  if (Array.isArray(b.interview)) for (const it of b.interview.slice(0, 60)) {
+    const n = Number(it && it.stt);
+    if (!Number.isInteger(n) || n < 1 || n > 9999 || interview.some(x => x.stt === n)) continue;
+    interview.push({ stt: n, time: str(it.time, 40), note: str(it.note, 300) });
+  }
+  return { groups, products, interview };
 }
 
 /* ---------- trang ---------- */
